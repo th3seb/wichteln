@@ -35,6 +35,7 @@ import {
   GRACE_MS,
   MAX_PARTICIPANTS,
   RESET_TOKEN_TTL_MS,
+  TOKEN_RE,
   USERNAME_RE,
   UUID_RE,
   type Env,
@@ -195,6 +196,9 @@ export async function handleLogin(request: Request, ctx: HandlerCtx): Promise<Re
     token: session.token,
     expiresAt: session.expiresAt,
     username: user.username,
+    /** Konto-ID (bloße UUID, kein Secret) – benötigt die Admin-Oberfläche,
+     * um die Besitzerschaft (party.ownerId) lokal prüfen zu können. */
+    accountId: user.id,
   });
 }
 
@@ -322,12 +326,32 @@ export async function handleCreateParty(request: Request, ctx: HandlerCtx): Prom
 
 /* -------------------------------- getParty ------------------------------- */
 
-export async function handleGetParty(_request: Request, id: string, ctx: HandlerCtx): Promise<Response> {
+export async function handleGetParty(request: Request, id: string, ctx: HandlerCtx): Promise<Response> {
   const t = ctx.now();
   const result = await readPartyOrGone(ctx.env, id, t);
   if (!result) throw new HttpError(404, 'Party nicht gefunden.');
   if (result.gone) throw new HttpError(410, 'Party ist abgelaufen und wurde entfernt.');
-  return jsonOk(publicParty(result.party, t));
+  const body = publicParty(result.party, t);
+
+  // Optional: ?participantToken=<64 hex> → der vollständige Eintrag des
+  // fraglichen Teilnehmers (inkl. Token + NoteToken), damit die persönliche
+  // Ansicht "mich" identifizieren, die eigene Notiz entschlüsseln und nach
+  // dem Start die Infos des eigenen Wichtels einordnen kann. Alle anderen
+  // Teilnehmer bleiben in `participants` token-streifig, wie immer.
+  // Unbekannter (aber formgültiger) Token → `me` wird einfach weggelassen,
+  // die öffentliche Party wird trotzdem geliefert.
+  const rawToken = new URL(request.url).searchParams.get('participantToken');
+  if (rawToken !== null) {
+    if (!TOKEN_RE.test(rawToken)) {
+      throw new HttpError(400, 'Ungültiges Format für „participantToken".');
+    }
+    const me = result.party.participants.find((p) => p.token === rawToken);
+    if (me !== undefined) {
+      body.me = me;
+    }
+  }
+
+  return jsonOk(body);
 }
 
 /* ------------------------------- joinParty ------------------------------- */

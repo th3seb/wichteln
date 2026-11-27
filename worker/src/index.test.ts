@@ -254,10 +254,16 @@ describe('POST /api/accounts (Registrierung)', () => {
 /* ---------------------------------- Login --------------------------------- */
 
 describe('POST /api/auth/login + logout', () => {
-  it('erfolgreicher Login → 64-hex-Token', async () => {
+  it('erfolgreicher Login → 64-hex-Token + accountId', async () => {
     const h = makeHarness();
-    const token = await h.login('frank');
-    expect(token).toMatch(TOKEN_RE);
+    const res = await h.call('POST', '/api/accounts', { username: 'frank', password: 'secret-pass-123' });
+    expect(res.status).toBe(201);
+    const login = await h.call('POST', '/api/auth/login', { username: 'frank', password: 'secret-pass-123' });
+    expect(login.status).toBe(200);
+    const data = await h.json(login);
+    expect(data.token).toMatch(TOKEN_RE);
+    expect(data.accountId).toMatch(UUID_RE);
+    expect(data.username).toBe('frank');
   });
 
   it('Login ist benutzernamen-unabhängig (Normalisierung)', async () => {
@@ -469,6 +475,55 @@ describe('Party-Verwaltung (Owner-Endpunkte)', () => {
     expect(blob).not.toContain('passwordHash');
     expect((data.participants as Array<Record<string, unknown>>)[0].token).toBeUndefined();
     expect((data.participants as Array<Record<string, unknown>>)[0].noteToken).toBe('iv.ct');
+  });
+
+  it('GET mit ?participantToken → eigener Eintrag vollständig, andere bleiben gestrippt', async () => {
+    const h = makeHarness();
+    const owner = await h.login('noah');
+    const { id } = await h.createParty(owner);
+
+    const joinA = await h.call('POST', `/api/parties/${id}/join`, { name: 'Alva', noteToken: 'ivA.ctA' });
+    expect(joinA.status).toBe(200);
+    const pA = (await h.json(joinA)).participant as { pid: string; token: string };
+
+    const joinB = await h.call('POST', `/api/parties/${id}/join`, { name: 'Björn', noteToken: 'ivB.ctB' });
+    expect(joinB.status).toBe(200);
+    const pB = (await h.json(joinB)).participant as { pid: string; token: string };
+
+    // Ohne Parameter: wie bisher, kein `me`-Feld.
+    const plain = await h.json(await h.call('GET', `/api/parties/${id}`));
+    expect(plain.me).toBeUndefined();
+
+    // Mit eigenem Token: `me` enthält den vollständigen Eintrag (Token + NoteToken),
+    // die öffentliche Liste bleibt ohne Tokens.
+    const res = await h.call('GET', `/api/parties/${id}?participantToken=${pA.token}`);
+    expect(res.status).toBe(200);
+    const data = await h.json(res);
+    expect(data.me).toMatchObject({ pid: pA.pid, name: 'Alva', token: pA.token, noteToken: 'ivA.ctA' });
+    const blob = JSON.stringify(data.participants);
+    expect(blob).not.toContain(pA.token);
+    expect(blob).not.toContain(pB.token);
+    expect((data.participants as Array<Record<string, unknown>>).every((p) => p.token === undefined)).toBe(true);
+  });
+
+  it('GET ?participantToken: unformgültig → 400, formgültig aber unbekannt → 200 ohne „me"', async () => {
+    const h = makeHarness();
+    const owner = await h.login('opal');
+    const { id } = await h.createParty(owner);
+    const join = await h.call('POST', `/api/parties/${id}/join`, { name: 'Quinn' });
+    expect(join.status).toBe(200);
+
+    // Unformgültig (zu kurz / keine Hexzeichen):
+    expect((await h.call('GET', `/api/parties/${id}?participantToken=kurz`)).status).toBe(400);
+    expect((await h.call('GET', `/api/parties/${id}?participantToken=${'g'.repeat(64)}`)).status).toBe(400);
+
+    // Formgültig (64 hex), aber kein Teilnehmer besitzt diesen Token →
+    // 200 mit der öffentlichen Party, aber ohne „me"-Feld.
+    const res = await h.call('GET', `/api/parties/${id}?participantToken=${'a'.repeat(64)}`);
+    expect(res.status).toBe(200);
+    const data = await h.json(res);
+    expect(data.me).toBeUndefined();
+    expect(data.participants).toHaveLength(1);
   });
 
   it('unbekannte/ungültige Party-ID → 404 bzw. 400', async () => {
