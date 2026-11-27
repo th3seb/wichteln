@@ -3,8 +3,13 @@ import ParticipantsView from './components/ParticipantsView';
 import DrawView from './components/DrawView';
 import RevealView from './components/RevealView';
 import Snowfall from './components/Snowfall';
+import PartyHome from './components/PartyHome';
+import PartyAdmin from './components/PartyAdmin';
+import PartyReset from './components/PartyReset';
+import PartyView from './components/PartyView';
 import type { Assignment } from './lib/draw';
 import { drawWichtel } from './lib/draw';
+import { parsePartyHash } from './lib/partyLinks';
 import type { Participant } from './lib/storage';
 import {
   clearAssignment,
@@ -31,13 +36,35 @@ export default function App() {
   if (revealMatch) {
     return <RevealView token={decodeURIComponent(revealMatch[1] ?? '')} />;
   }
-  return <MainApp />;
+  const partyRoute = parsePartyHash(hash);
+  if (partyRoute !== null) {
+    switch (partyRoute.kind) {
+      case 'invite':
+        return <PartyView partyId={partyRoute.partyId} partyKey={partyRoute.key} />;
+      case 'personal':
+        return (
+          <PartyView
+            partyId={partyRoute.partyId}
+            partyKey={partyRoute.key}
+            pid={partyRoute.pid}
+            token={partyRoute.token}
+          />
+        );
+      case 'admin':
+        return <PartyAdmin partyId={partyRoute.partyId} key={partyRoute.key} />;
+      case 'reset':
+        return <PartyReset token={partyRoute.token} />;
+    }
+  }
+  // #/party (ohne gültige ID) springt direkt auf den Party-Tab.
+  const initialTab: Tab = hash.startsWith('#/party') ? 'party' : 'teilnehmer';
+  return <MainApp initialTab={initialTab} />;
 }
 
-type Tab = 'teilnehmer' | 'auslosung';
+type Tab = 'teilnehmer' | 'auslosung' | 'party';
 
-function MainApp() {
-  const [tab, setTab] = useState<Tab>('teilnehmer');
+function MainApp({ initialTab }: { initialTab: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [participants, setParticipants] = useState<Participant[]>(() => loadParticipants());
   const [assignment, setAssignment] = useState<Assignment | null>(() => loadAssignment());
 
@@ -80,18 +107,28 @@ function MainApp() {
         >
           🎲 Auslosung
         </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'party'}
+          className={tab === 'party' ? 'active' : ''}
+          onClick={() => setTab('party')}
+        >
+          🎉 Party
+        </button>
       </nav>
 
       <main className="content">
         {tab === 'teilnehmer' ? (
           <ParticipantsView participants={participants} onChange={setParticipants} />
-        ) : (
+        ) : tab === 'auslosung' ? (
           <DrawView
             participants={participants}
             assignment={assignment}
             onRedraw={handleRedraw}
             onClear={() => setAssignment(null)}
           />
+        ) : (
+          <PartyHome />
         )}
       </main>
 

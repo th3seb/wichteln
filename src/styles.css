@@ -450,3 +450,139 @@ input {
   opacity: 0.85;
   max-width: 560px;
 }
+
+/* ── Party: Seitenlayout ───────────────────────────────────── */
+.party-page {
+  width: 100%;
+  max-width: 620px;
+}
+.party-back {
+  z-index: 1;
+  align-self: flex-start;
+  padding-left: 2px;
+  color: #cfe8d9;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.party-back:hover {
+  text-decoration: underline;
+}
+.party-card {
+  width: 100%;
+  z-index: 1;
+}
+.party-card h1 {
+  color: var(--green-800);
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+}
+.party-section {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #e8efe9;
+}
+.party-section h3 {
+  margin-top: 0;
+}
+
+/* ── Party: Formularfeld ───────────────────────────────────── */
+.field {
+  display: block;
+  margin: 12px 0;
+}
+.field > span {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.note-input {
+  font: inherit;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #cfdcd4;
+  background: #fff;
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+}
+
+/* ── Party: Auth-Karte ─────────────────────────────────────── */
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  z-index: 1;
+}
+.auth-modes {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 2px;
+}
+.auth-modes button {
+  flex: 1;
+  font: inherit;
+  font-weight: 600;
+  padding: 10px;
+  min-height: 42px;
+  border-radius: 10px;
+  border: 1.5px solid #cfdcd4;
+  background: #fff;
+  color: var(--muted);
+  cursor: pointer;
+}
+.auth-modes button.active {
+  border-color: var(--green-600);
+  background: var(--green-100);
+  color: var(--green-900);
+}
+.auth-alt {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+.link-btn {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--green-600);
+  text-decoration: underline;
+}
+.link-btn:hover {
+  color: var(--green-800);
+}
+
+/* ── Party: Linkbox ────────────────────────────────────────── */
+.link-box {
+  border: 1px solid #e0e8e3;
+  border-radius: 12px;
+  background: #fafcf9;
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+.link-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.link-box-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ── Party: Listenzeilen ───────────────────────────────────── */
+.row-main {
+  flex: 1;
+  min-width: 0;
+}
+.note-preview {
+  margin: 4px 0 0;
+}
+.party-section.danger-zone {
+  border-top-color: #f3c1c1;
+}
