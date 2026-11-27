@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wichteln-party-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // Das *.workers.dev-Subdomain wird deaktiviert: Der einzige Zugang ist die
+  // Custom Route wichteln-api.th3seb.com (orange Cloud, proxied).
+  "workers_dev": false,
+  "kv_namespaces": [
+    // Deployment-Vorbereitung (siehe README):
+    //   1) `wrangler kv namespace create party` ausführen
+    //   2) die zurückgegebene "id" in die Zeile unten einfügen
+    { "binding": "PARTY_KV", "id": "HIER_KV_NAMESPACE_ID_EINFUEGEN" }
+  ]
+}
