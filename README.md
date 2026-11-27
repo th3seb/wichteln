@@ -47,7 +47,7 @@ npm install-scripts approve esbuild
 ## Tests
 
 ```bash
-npm test             # Vitest, 19 Tests: Auslosungslogik + Verschlüsselung
+npm test             # Vitest, 23 Tests: Auslosungslogik, Verschlüsselung, ID-Generierung
 ```
 
 Die Auslosungslogik (`src/lib/draw.ts`) ist bewusst UI-frei und damit direkt testbar:
@@ -64,6 +64,41 @@ npm run preview      # lokale Vorschau des Builds, z. B. http://localhost:4173
 Der Build ist eine reine statische Seite (`index.html` + JS/CSS) und kann auf
 jeden statischen Host (GitHub Pages, Netlify, S3, …) oder hinter ein Reverse-Proxy
 kopiert werden.
+
+## Deployment: GitHub Pages (wichteln.th3seb.com)
+
+Das Repo ist für den automatischen Deployment konfiguriert:
+
+- `.github/workflows/deploy.yml` – bei jedem Push auf `main` wird die App gebaut
+  und auf GitHub Pages deployed (kein eigener Server, kein Port-Forwarding)
+- `CNAME` – registriert die Custom Domain `wichteln.th3seb.com`;
+  GitHub besorgt das HTTPS-Zertifikat automatisch (Let's Encrypt).
+  HTTPS ist Voraussetzung für die verschlüsselten Abwesenden-Links.
+- `vite.config.ts` baut mit relativen Base-Pfaden, damit das Build-Artefakt
+  auch unter einem Subpfad läuft (z. B. `https://th3seb.github.io/<repo>/`
+  während die Custom Domain noch nicht aktiv ist)
+
+**Einmalige Einrichtung:**
+
+1. GitHub: Repository anlegen (z. B. `wichtel-app`) und den Deployment-Quell
+   wählen: **Settings → Pages → Build and deployment → Source: „GitHub Actions“**.
+   (GitHub Pages braucht im Free-Tarif ein **öffentliches** Repository – die App
+   enthält keine Secrets, die komplette Logik läuft im Client.)
+2. Pushen:
+
+   ```bash
+   cd /var/lib/ai-deamon/workspaces/taskforge/wichtel-app
+   git remote add origin git@github.com:th3seb/wichtel-app.git
+   git push -u origin main
+   ```
+
+3. Cloudflare (DNS für th3seb.com): Record `wichteln` (CNAME) →
+   `th3seb.github.io`, auf **„DNS only“** (graue Wolke) stellen – nicht proxied,
+   sonst kann GitHub das Let's-Encrypt-Zertifikat nicht ausstellen.
+
+**Weitere Updates:** Nach jedem Push auf `main` ist Pages nach ca. einer Minute
+aktuell. Der LAN-Dienst (`ai-wichtel`, `192.168.1.114:5173`) läuft daneben
+weiter für Testzwecke.
 
 ## So funktioniert es
 
@@ -113,20 +148,21 @@ Die Links enthalten als Basis-URL `window.location.origin + pathname` – also g
 die Adresse, unter der **du** die App aufrufst. Damit abwesende Personen ihren Link
 tatsächlich öffnen können, muss diese Adresse **für sie erreichbar** sein:
 
-- `http://localhost:…` oder `http://192.168.…` funktioniert **nicht** von außen.
-- Lösung: die statische Seite unter einer **stabilen öffentlichen URL** betreiben
-  (GitHub Pages, Netlify, eigener Server/Reverse-Proxy mit fester Domain).
-  Das kann auch ein einfacher statischer Fileserver sein – ein Backend ist
-  **nicht** nötig, weil der Schlüssel im Fragment bleibt und der Host das
-  niemals sieht.
+- `http://localhost:…` oder `http://192.168.…` funktioniert **nicht** von außen –
+  am Parttag also immer die öffentliche URL der App öffnen.
+- Dieses Projekt ist auf **GitHub Pages** deployed: `https://wichteln.th3seb.com`
+  (siehe Abschnitt „Deployment“). Die dort generierten Links lassen sich überall
+  öffnen – auch vom Handy aus, mit vollem HTTPS für die Verschlüsselung.
 - Wichtig: Die URL, unter der **du** auslosst, muss dieselbe sein, unter der die
-  Empfänger:innen den Link öffnen (z. B. immer über `https://wichtel.beispiel.de`,
-  nicht mal `localhost`, mal öffentlich).
+  Empfänger:innen den Link öffnen – bei dieser App also immer
+  `https://wichteln.th3seb.com` (nicht mal LAN, mal öffentlich).
 
 ## Projektstruktur
 
 ```
 wichtel-app/
+├── .github/workflows/deploy.yml  # GitHub-Pages-Deployment (Push auf main)
+├── CNAME                         # Custom Domain: wichteln.th3seb.com
 ├── index.html
 ├── package.json
 ├── vite.config.ts
@@ -147,7 +183,8 @@ wichtel-app/
         ├── crypto.ts         # AES-GCM Token erzeugen/prüfen
         ├── share.ts          # Link bauen, WhatsApp-/E-Mail-URLs
         ├── storage.ts        # localStorage-Persistenz
-        └── __tests__/        # draw.test.ts, crypto.test.ts
+        ├── uuid.ts           # makeId(): IDs ohne Secure-Context-Voraussetzung
+        └── __tests__/        # draw.test.ts, crypto.test.ts, uuid.test.ts
 ```
 
 ## Datenschutz
