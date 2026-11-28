@@ -3,11 +3,11 @@
   "name": "wichteln-party-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  // Das *.workers.dev-Subdomain wird deaktiviert: Der einzige Zugang ist die
-  // Custom Route wichteln-api.th3seb.com (orange Cloud, proxied).
   "workers_dev": false,
+  "routes": [
+    { "pattern": "wichteln-api.th3seb.com/*", "zone_id": "d7ad0ed2ae87d855d2590e5e6ca9d983" }
+  ],
   "kv_namespaces": [
-    // KV-Namespace „party" (angelegt am 28.11.2026 per `wrangler kv namespace create party`)
     { "binding": "PARTY_KV", "id": "9b3d40fb3c2049ab9a26302f97bc3af7" }
   ]
 }
