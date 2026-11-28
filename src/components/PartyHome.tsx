@@ -5,6 +5,7 @@ import {
   createParty,
   loadSession,
   logout,
+  savePartyKey,
   saveSession,
   type SessionInfo,
 } from '../lib/api';
@@ -105,6 +106,9 @@ export default function PartyHome() {
         createdAt: party.createdAt,
         expiresAt: party.expiresAt,
       };
+      // Den Key zusätzlich im „wichtel.partykey:"-Speicher ablegen, damit die
+      // Admin-Ansicht ihn auch ohne Key im URL-Fragment finden kann.
+      savePartyKey(party.id, entry.partyKey);
       setMyParties((prev) => [entry, ...prev]);
       setCreated(entry);
       setTitle('');

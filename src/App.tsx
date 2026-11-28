@@ -51,7 +51,8 @@ export default function App() {
           />
         );
       case 'admin':
-        return <PartyAdmin partyId={partyRoute.partyId} key={partyRoute.key} />;
+        // Hinweis: „key" ist in React reserviert und käme nie an – deshalb „partyKey".
+        return <PartyAdmin partyId={partyRoute.partyId} partyKey={partyRoute.key} />;
       case 'reset':
         return <PartyReset token={partyRoute.token} />;
     }

@@ -22,7 +22,7 @@ import Snowfall from './Snowfall';
 interface Props {
   partyId: string;
   /** Party-Key aus dem URL-Fragment (optional). */
-  key?: string;
+  partyKey?: string;
 }
 
 const DAY_MS = 86_400_000;
@@ -45,7 +45,7 @@ function formatDate(ts: number): string {
  *  - die Ziehung starten (wird in diesem Browser mit drawWichtel erzeugt),
  *  - die Party löschen.
  */
-export default function PartyAdmin({ partyId, key }: Props) {
+export default function PartyAdmin({ partyId, partyKey }: Props) {
   const [session, setSession] = useState<SessionInfo | null>(() => loadSession());
 
   const [party, setParty] = useState<PublicParty | null>(null);
@@ -54,9 +54,9 @@ export default function PartyAdmin({ partyId, key }: Props) {
   const [notOwner, setNotOwner] = useState(false);
 
   // Party-Key: URL-Fragment hat Vorrang; sonst lokaler Speicher.
-  const urlKey = key !== undefined && isValidPartyKey(key) ? key : null;
+  const urlKey = partyKey !== undefined && isValidPartyKey(partyKey) ? partyKey : null;
   const [storedKey, setStoredKey] = useState<string | null>(() => loadPartyKey(partyId));
-  const partyKey = urlKey ?? storedKey;
+  const activeKey = urlKey ?? storedKey;
 
   useEffect(() => {
     if (urlKey !== null && urlKey !== storedKey) {
@@ -104,7 +104,7 @@ export default function PartyAdmin({ partyId, key }: Props) {
   const [notes, setNotes] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
-    if (party === null || partyKey === null) {
+    if (party === null || activeKey === null) {
       setNotes({});
       return;
     }
@@ -116,7 +116,7 @@ export default function PartyAdmin({ partyId, key }: Props) {
     let active = true;
     void Promise.all(
       entries.map((p) =>
-        decryptNote(partyKey, p.noteToken as string)
+        decryptNote(activeKey, p.noteToken as string)
           .then((text) => [p.pid, text] as const)
           .catch(() => [p.pid, null] as const),
       ),
@@ -129,11 +129,11 @@ export default function PartyAdmin({ partyId, key }: Props) {
     return () => {
       active = false;
     };
-  }, [party, partyKey]);
+  }, [party, activeKey]);
 
   /* --------------------------- Einladungslink/QR -------------------------- */
 
-  const inviteUrl = partyKey !== null ? toFullUrl(inviteHash(partyId, partyKey)) : null;
+  const inviteUrl = activeKey !== null ? toFullUrl(inviteHash(partyId, activeKey)) : null;
   const [qr, setQr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -333,7 +333,7 @@ export default function PartyAdmin({ partyId, key }: Props) {
               ) : (
                 <ul className="participant-list">
                   {party.participants.map((p) => {
-                    const note = p.noteToken !== undefined && partyKey !== null ? noteFor(p.pid) : undefined;
+                    const note = p.noteToken !== undefined && activeKey !== null ? noteFor(p.pid) : undefined;
                     return (
                       <li key={p.pid} className="row">
                         <div className="row-main">
