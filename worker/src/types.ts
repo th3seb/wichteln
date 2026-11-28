@@ -145,7 +145,8 @@ export const RESET_REQUEST_WINDOW_MS = 15 * 60_000;
 export const API_PER_MIN = 60;
 export const API_WINDOW_MS = 60_000;
 /** PBKDF2-Iterationen (OWASP-Empfehlung für PBKDF2-SHA256). */
-export const PBKDF2_ITERATIONS = 210_000;
+// Hinweis: Cloudflare Workers unterstützt maximal 100.000 PBKDF2-Iterationen (WebCrypto-Limit).
+export const PBKDF2_ITERATIONS = 100_000;
 
 export const KV_PARTY_PREFIX = 'party:';
 export const KV_USER_PREFIX = 'user:';
