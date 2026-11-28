@@ -7,9 +7,7 @@
   // Custom Route wichteln-api.th3seb.com (orange Cloud, proxied).
   "workers_dev": false,
   "kv_namespaces": [
-    // Deployment-Vorbereitung (siehe README):
-    //   1) `wrangler kv namespace create party` ausführen
-    //   2) die zurückgegebene "id" in die Zeile unten einfügen
-    { "binding": "PARTY_KV", "id": "HIER_KV_NAMESPACE_ID_EINFUEGEN" }
+    // KV-Namespace „party" (angelegt am 28.11.2026 per `wrangler kv namespace create party`)
+    { "binding": "PARTY_KV", "id": "9b3d40fb3c2049ab9a26302f97bc3af7" }
   ]
 }
