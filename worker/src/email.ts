@@ -1,5 +1,5 @@
 /**
- * E-Mail-Versand für Passwort-Resets über die Resend-REST-API.
+ * E-Mail-Versand (Passwort-Reset & E-Mail-Bestätigung) über die Resend-REST-API.
  *
  * Der Worker kann kein SMTP, daher REST: `POST https://api.resend.com/emails`.
  * Der API-Key liegt als Worker-Secret (`RESEND_API_KEY`) und wird nie an
@@ -64,6 +64,27 @@ export function resetEmailHtml(resetUrl: string): string {
     Der Link ist nur 15 Minuten gültig und kann nur einmal verwendet werden.
     Wenn du das Reset nicht angefordert hast, ignoriere diese E-Mail –
     dein Passwort bleibt unverändert.
+  </p>
+  <p>Viele Grüße<br>deine Wichtel-Party</p>
+</body>
+</html>`;
+}
+
+/** E-Mail-Body (HTML) für die E-Mail-Bestätigung nach der Registrierung. */
+export function confirmationEmailHtml(confirmUrl: string): string {
+  return `<!doctype html>
+<html lang="de">
+<body style="font-family: sans-serif; color: #222; max-width: 600px; margin: 2rem auto;">
+  <h2>Bestätige deine E-Mail beim Wichteln</h2>
+  <p>Hallo,</p>
+  <p>du hast (oder jemand anderes) ein Wichtel-Konto mit dieser E-Mail-Adresse angelegt.</p>
+  <p>
+    Bestätige deine E-Mail hier:&nbsp;
+    <a href="${confirmUrl}">${confirmUrl}</a>
+  </p>
+  <p>
+    Der Link ist nur 30 Minuten gültig und kann nur einmal verwendet werden.
+    Wenn du das Konto nicht angelegt hast, ignoriere diese E-Mail.
   </p>
   <p>Viele Grüße<br>deine Wichtel-Party</p>
 </body>

@@ -5,6 +5,7 @@ import {
   personalHash,
   adminHash,
   resetHash,
+  confirmHash,
   toFullUrl,
   parsePartyHash,
 } from '../partyLinks';
@@ -36,6 +37,10 @@ describe('Hash-Bausteine', () => {
 
   it('resetHash baut #/reset/<token>', () => {
     expect(resetHash(token)).toBe(`#/reset/${token}`);
+  });
+
+  it('confirmHash baut #/confirm/<token>', () => {
+    expect(confirmHash(token)).toBe(`#/confirm/${token}`);
   });
 
   it('toFullUrl verbindet Basis-URL und Hash', () => {
@@ -82,6 +87,10 @@ describe('parsePartyHash', () => {
     expect(parsePartyHash(resetHash(token))).toEqual({ kind: 'reset', token });
   });
 
+  it('erkennt einen Bestätigungs-Hash', () => {
+    expect(parsePartyHash(confirmHash(token))).toEqual({ kind: 'confirm', token });
+  });
+
   it('erkennt Party-Ids auch in Großbuchstaben (UUID_RE ist case-insensitiv)', () => {
     const upper = partyId.toUpperCase();
     expect(parsePartyHash(`#/party/${upper}/${key}`)).toEqual({
@@ -117,6 +126,12 @@ describe('parsePartyHash', () => {
   it('lehnt einen Reset-Hash mit Großbuchstaben ab', () => {
     expect(parsePartyHash(`#/reset/${token.toUpperCase()}`)).toBeNull();
     expect(parsePartyHash(`#/reset/${'f'.repeat(63)}`)).toBeNull();
+  });
+
+  it('lehnt einen Bestätigungs-Hash mit Großbuchstaben oder falscher Länge ab', () => {
+    expect(parsePartyHash(`#/confirm/${token.toUpperCase()}`)).toBeNull();
+    expect(parsePartyHash(`#/confirm/${'f'.repeat(63)}`)).toBeNull();
+    expect(parsePartyHash(`#/confirm/${'f'.repeat(65)}`)).toBeNull();
   });
 
   it('kehrt für nicht-Party-Hashes null zurück', () => {

@@ -8,6 +8,7 @@
  *  - POST   /api/auth/logout                  → Session beenden
  *  - POST   /api/auth/reset-request           → Reset-Mail anfordern
  *  - POST   /api/auth/reset                   → Passwort mit Token setzen
+ *  - POST   /api/auth/confirm                 → E-Mail mit Bestätigungs-Token verifizieren
  *  - POST   /api/parties                      → Party anlegen (Session nötig)
  *  - GET    /api/parties/:id                  → Party (öffentlich, ohne Geheimnisse)
  *  - POST   /api/parties/:id/join             → teilnehmen (idempotent)
@@ -23,6 +24,7 @@
 import {
   handleAdminPatch,
   handleAdminStart,
+  handleConfirm,
   handleCreateParty,
   handleDeleteParty,
   handleGetParty,
@@ -98,6 +100,9 @@ async function route(request: Request, ctx: HandlerCtx): Promise<Response> {
       case 'reset':
         if (method !== 'POST') throw methodNotAllowed(['POST']);
         return handleReset(request, ctx);
+      case 'confirm':
+        if (method !== 'POST') throw methodNotAllowed(['POST']);
+        return handleConfirm(request, ctx);
       default:
         throw new HttpError(404, 'Unbekannter Pfad.');
     }

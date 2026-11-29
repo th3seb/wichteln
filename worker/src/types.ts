@@ -73,6 +73,11 @@ export interface Account {
   email?: string;
   /** Aktiver Reset-Token (kurze Gültigkeit). `undefined`/`null` = keiner. */
   resetToken?: { token: string; expiresAt: number };
+  /**
+   * E-Mail wurde über den Bestätigungslink verifiziert. Fehlend/`false` =
+   * offen; `true` = bestätigt. Bei Konten ohne E-Mail ist der Wert irrelevant.
+   */
+  emailConfirmed?: boolean;
   /** Anlagezeitpunkt (epoch ms). */
   createdAt: number;
   /** Optimistischer Lock: wird bei jedem Schreibzug erhöht. */
@@ -135,6 +140,8 @@ export const MAX_PARTICIPANTS = 100;
 export const SESSION_TTL_MS = 12 * 3_600_000;
 /** Gültigkeitsdauer eines Reset-Tokens (15 Min). */
 export const RESET_TOKEN_TTL_MS = 15 * 60_000;
+/** Gültigkeitsdauer eines E-Mail-Bestätigungs-Tokens (30 Min). */
+export const CONFIRM_TOKEN_TTL_MS = 30 * 60_000;
 /** Brute-Force-Schutz: max. 10 Login-Versuche pro 15 Min. pro Konto. */
 export const LOGIN_LIMIT = 10;
 export const LOGIN_WINDOW_MS = 15 * 60_000;
@@ -152,6 +159,7 @@ export const KV_PARTY_PREFIX = 'party:';
 export const KV_USER_PREFIX = 'user:';
 export const KV_SESSION_PREFIX = 'session:';
 export const KV_RESET_PREFIX = 'reset:';
+export const KV_CONFIRM_PREFIX = 'confirm:';
 export const KV_RL_PREFIX = 'rl:';
 
 /**

@@ -139,6 +139,17 @@ export default function PartyHome() {
 
   return (
     <>
+      {session.emailConfirmed === false && (
+        <section className="card">
+          <h2>📧 E-Mail noch nicht bestätigt</h2>
+          <p className="hint">
+            Wir haben dir eine E-Mail mit einem Bestätigungslink geschickt. Öffne den
+            Link, um deine Adresse zu verifizieren (nötig z.&nbsp;B. für ein
+            Passwort-Reset).
+          </p>
+        </section>
+      )}
+
       {created && (
         <section className="card">
           <h2>🎉 Neue Party erstellt!</h2>

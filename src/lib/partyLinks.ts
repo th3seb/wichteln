@@ -8,6 +8,7 @@
  *   Persönlicher Link: …/#/party/<partyId>/<key>/<pid>/<token>
  *   Admin-Link:        …/#/admin/<partyId>[/<key>]
  *   Passwort-Reset:    …/#/reset/<token>
+ *   E-Mail-Bestätigung: …/#/confirm/<token>
  *
  * (Bestehende lokale Reveal-Links `#/view/<token>` bleiben unberührt.)
  */
@@ -24,6 +25,9 @@ export const PARTICIPANT_TOKEN_RE = /^[0-9a-f]{64}$/;
 
 /** Reset-Token: 64 hex-Zeichen (klein). */
 export const RESET_TOKEN_RE = /^[0-9a-f]{64}$/;
+
+/** E-Mail-Bestätigungs-Token: 64 hex-Zeichen (klein). */
+export const CONFIRM_TOKEN_RE = /^[0-9a-f]{64}$/;
 
 /* ------------------------------- Hash-Bausteine --------------------------- */
 
@@ -43,6 +47,10 @@ export function resetHash(token: string): string {
   return `#/reset/${token}`;
 }
 
+export function confirmHash(token: string): string {
+  return `#/confirm/${token}`;
+}
+
 /**
  * Baut aus einem Hash die vollständige URL (Basis + Fragment).
  * `base` ist für Tests injizierbar; Default ist die aktuelle App-URL.
@@ -60,10 +68,11 @@ export type PartyRoute =
   | { kind: 'invite'; partyId: string; key: string }
   | { kind: 'personal'; partyId: string; key: string; pid: string; token: string }
   | { kind: 'admin'; partyId: string; key?: string }
-  | { kind: 'reset'; token: string };
+  | { kind: 'reset'; token: string }
+  | { kind: 'confirm'; token: string };
 
 /**
- * Zerlegt einen Hash (#/party/…, #/admin/…, #/reset/…) in eine Route.
+ * Zerlegt einen Hash (#/party/…, #/admin/…, #/reset/…, #/confirm/…) in eine Route.
  * Liefert null, wenn der Hash keine Party-Route ist (→ normale App).
  */
 export function parsePartyHash(hash: string): PartyRoute | null {
@@ -97,6 +106,12 @@ export function parsePartyHash(hash: string): PartyRoute | null {
   if (reset) {
     const token = reset[1] ?? '';
     if (RESET_TOKEN_RE.test(token)) return { kind: 'reset', token };
+  }
+
+  const confirm = hash.match(/^#\/confirm\/([0-9a-f]{64})$/);
+  if (confirm) {
+    const token = confirm[1] ?? '';
+    if (CONFIRM_TOKEN_RE.test(token)) return { kind: 'confirm', token };
   }
   return null;
 }

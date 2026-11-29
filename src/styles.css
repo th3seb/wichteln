@@ -239,6 +239,14 @@ input {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: filter 150ms ease;
+}
+/* Zuteilungstabelle: standardmäßig geblurred, bis der Admin sie einblendet.
+   (Der Server schickt die Tabelle ohnehin nur an den Party-Besitzer.) */
+.participant-list.assignment-blurred {
+  filter: blur(8px);
+  pointer-events: none;
+  user-select: none;
 }
 .row {
   display: flex;

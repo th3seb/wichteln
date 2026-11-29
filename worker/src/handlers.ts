@@ -7,6 +7,7 @@
  *  - POST   /api/auth/logout                    → Session beenden
  *  - POST   /api/auth/reset-request             → Reset-Mail anfordern
  *  - POST   /api/auth/reset                     → Passwort mit Token setzen
+ *  - POST   /api/auth/confirm                   → E-Mail mit Bestätigungs-Token verifizieren
  *  - POST   /api/parties                        → Party anlegen (Session nötig)
  *  - GET    /api/parties/:id                    → Party (öffentlich, ohne Geheimnisse)
  *  - POST   /api/parties/:id/join               → teilnehmen (idempotent)
@@ -17,7 +18,7 @@
  */
 
 import { hashPassword, randomToken, uuidV4, verifyPassword } from './crypto.js';
-import { APP_BASE, resetEmailHtml } from './email.js';
+import { APP_BASE, confirmationEmailHtml, resetEmailHtml } from './email.js';
 import {
   clientIp,
   extractBearerToken,
@@ -45,12 +46,15 @@ import {
 import {
   createSession,
   deleteSession,
+  findAccountByConfirmToken,
   findAccountByResetToken,
   findUserByUsername,
   getSession,
+  issueConfirmToken,
   issueResetToken,
   readUser,
   registerUser,
+  revokeConfirmToken,
   revokeResetToken,
   updateUser,
 } from './users.js';
@@ -78,8 +82,14 @@ export interface HandlerCtx {
  * daher nur in den Join-/Update-Antworten an den jeweiligen Teilnehmer.
  * `ownerId` wird bewusst mitgeliefert, damit die Admin-Oberfläche prüfen
  * kann, ob das eingeloggte Konto der Besitzer ist (bloße UUID, kein Secret).
+ *
+ * Die Zuteilungstabelle (`assignment`) ist ein Geheimnis: Sie wird NUR
+ * mitgeliefert, wenn `revealAssignment` gesetzt ist – das darf nur der
+ * Party-Besitzer (per gültigem Session-Token nachgewiesen) sein. Alle
+ * anderen Aufrufer (Teilnehmer, anonyme GETs) erhalten `assignment: null`,
+ * damit die Tabelle nicht im Netzwerkprotokoll sichtbar ist.
  */
-function publicParty(party: Party, now: number): Record<string, unknown> {
+function publicParty(party: Party, now: number, revealAssignment: boolean): Record<string, unknown> {
   return {
     id: party.id,
     title: party.title,
@@ -90,7 +100,7 @@ function publicParty(party: Party, now: number): Record<string, unknown> {
     version: party.version,
     started: party.started,
     startedAt: party.startedAt,
-    assignment: party.assignment,
+    assignment: revealAssignment ? party.assignment : null,
     participants: party.participants.map(({ token: _token, ...rest }) => rest),
   };
 }
@@ -159,6 +169,20 @@ export async function handleRegister(request: Request, ctx: HandlerCtx): Promise
   const passwordHash = await hashPassword(password);
   const result = await registerUser(ctx.env, username, passwordHash, email, t);
   if (!result.ok) throw new HttpError(409, 'Dieser Benutzername ist bereits vergeben.');
+
+  // E-Mail-Bestätigung: Bestätigungs-Link an die neue Adresse senden.
+  // Best-effort: ohne konfigurierten Mailer wird registriert, aber keine
+  // Mail verschickt (damit lokale Dev/Umfelde ohne RESEND_API_KEY laufen).
+  if (email !== undefined && ctx.mailer !== null) {
+    const confirmToken = randomToken();
+    await issueConfirmToken(ctx.env, result.account.id, confirmToken);
+    const confirmUrl = `${APP_BASE}/#/confirm/${confirmToken}`;
+    try {
+      await ctx.mailer(email, 'Wichtel: Bestätige deine E-Mail', confirmationEmailHtml(confirmUrl));
+    } catch {
+      throw new HttpError(500, 'E-Mail konnte nicht gesendet werden. Bitte später erneut versuchen.');
+    }
+  }
   return jsonOk({ id: result.account.id, username: result.account.username }, 201);
 }
 
@@ -199,6 +223,8 @@ export async function handleLogin(request: Request, ctx: HandlerCtx): Promise<Re
     /** Konto-ID (bloße UUID, kein Secret) – benötigt die Admin-Oberfläche,
      * um die Besitzerschaft (party.ownerId) lokal prüfen zu können. */
     accountId: user.id,
+    /** `true`, wenn keine E-Mail hinterlegt ist oder sie bereits bestätigt wurde. */
+    emailConfirmed: user.email === undefined ? true : user.emailConfirmed === true,
   });
 }
 
@@ -295,6 +321,28 @@ export async function handleReset(request: Request, ctx: HandlerCtx): Promise<Re
   return jsonOk({ ok: true });
 }
 
+/* --------------------------------- confirm -------------------------------- */
+
+export async function handleConfirm(request: Request, ctx: HandlerCtx): Promise<Response> {
+  const body = await readJson(request);
+  const token = getString(body, 'token', { min: 16, max: 128 });
+  if (token === undefined) throw new HttpError(400, 'Fehlendes Feld „token".');
+
+  // Der Token lebt nur im KV (TTL 30 Min) – abgelaufene Links fallen durch.
+  const accountId = await findAccountByConfirmToken(ctx.env, token);
+  if (!accountId) throw new HttpError(400, 'Bestätigungs-Link ungültig oder abgelaufen.');
+  const user = await readUser(ctx.env, accountId);
+  if (!user) throw new HttpError(400, 'Bestätigungs-Link ungültig oder abgelaufen.');
+
+  const result = await updateUser(ctx.env, accountId, (account) => {
+    account.emailConfirmed = true;
+    return account;
+  });
+  if (!result.ok) throw new HttpError(409, 'Konflikt. Bitte erneut versuchen.');
+  await revokeConfirmToken(ctx.env, token);
+  return jsonOk({ ok: true });
+}
+
 /* ------------------------------ createParty ------------------------------ */
 
 export async function handleCreateParty(request: Request, ctx: HandlerCtx): Promise<Response> {
@@ -331,7 +379,19 @@ export async function handleGetParty(request: Request, id: string, ctx: HandlerC
   const result = await readPartyOrGone(ctx.env, id, t);
   if (!result) throw new HttpError(404, 'Party nicht gefunden.');
   if (result.gone) throw new HttpError(410, 'Party ist abgelaufen und wurde entfernt.');
-  const body = publicParty(result.party, t);
+
+  // Die Zuteilungstabelle wird nur dem Besitzer offenbart: Ein gültiger
+  // Session-Token im Authorization-Header muss auf party.ownerId zeigen.
+  // Anonyme Aufrufe und fremde Sessions erhalten `assignment: null` –
+  // Teilnehmer erfahren ihren Wichtel ausschließlich über den persönlich
+  // berechneten Reveal-Link (client-seitiger Hash, kein Server-Datenzugriff).
+  let revealAssignment = false;
+  const bearer = extractBearerToken(request);
+  if (bearer !== null) {
+    const session = await getSession(ctx.env, bearer);
+    revealAssignment = session !== null && session.accountId === result.party.ownerId;
+  }
+  const body = publicParty(result.party, t, revealAssignment);
 
   // Optional: ?participantToken=<64 hex> → der vollständige Eintrag des
   // fraglichen Teilnehmers (inkl. Token + NoteToken), damit die persönliche
@@ -348,6 +408,11 @@ export async function handleGetParty(request: Request, id: string, ctx: HandlerC
     const me = result.party.participants.find((p) => p.token === rawToken);
     if (me !== undefined) {
       body.me = me;
+      // Der Teilnehmer erfährt ausschließlich seinen EIGENEN Eintrag
+      // (wem er schenkt) – die volle Tabelle geht nie an Teilnehmer:innen.
+      body.myRecipientPid = result.party.started
+        ? (result.party.assignment?.[me.pid] ?? null)
+        : null;
     }
   }
 
@@ -500,7 +565,8 @@ export async function handleAdminPatch(request: Request, id: string, ctx: Handle
     return party;
   }, t);
   if (!result.ok) conflictOrNotFound(result.error);
-  return jsonOk(publicParty(result.party, t));
+  // requireOwner hat die Besitzerschaft bestätigt → Tabelle offenlegen.
+  return jsonOk(publicParty(result.party, t, true));
 }
 
 /* --------------------------------- adminStart ---------------------------- */
@@ -548,7 +614,8 @@ export async function handleAdminStart(request: Request, id: string, ctx: Handle
         throw new HttpError(409, 'Konflikt. Bitte erneut versuchen.');
     }
   }
-  return jsonOk(publicParty(result.party, t));
+  // requireOwner hat die Besitzerschaft bestätigt → Tabelle offenlegen.
+  return jsonOk(publicParty(result.party, t, true));
 }
 
 /* --------------------------------- deleteParty --------------------------- */

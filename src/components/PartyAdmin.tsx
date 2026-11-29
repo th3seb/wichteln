@@ -52,6 +52,8 @@ export default function PartyAdmin({ partyId, partyKey }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notOwner, setNotOwner] = useState(false);
+  /** Zuteilungstabelle standardmäßig geblurred – der Admin kann sie einblenden. */
+  const [revealAssignments, setRevealAssignments] = useState(false);
 
   // Party-Key: URL-Fragment hat Vorrang; sonst lokaler Speicher.
   const urlKey = partyKey !== undefined && isValidPartyKey(partyKey) ? partyKey : null;
@@ -74,7 +76,7 @@ export default function PartyAdmin({ partyId, partyKey }: Props) {
     setError(null);
     setNotOwner(false);
 
-    getParty(partyId)
+    getParty(partyId, undefined, session.token)
       .then((result) => {
         if (!active) return;
         // GET ist öffentlich – Besitzerschaft prüfen wir lokal.
@@ -200,7 +202,8 @@ export default function PartyAdmin({ partyId, partyKey }: Props) {
     }
     const confirmed = window.confirm(
       `Ziehung für ${party.participants.length} Teilnehmer:innen starten? ` +
-        'Danach sind alle Namen fest – die Zuteilung ist für alle sichtbar.',
+        'Danach sind alle Namen fest. Die Zuteilungstabelle bleibt im Admin-Bereich ' +
+        'geblurred und wird nur dir (als Besitzer:in) vom Server offenbart.',
     );
     if (!confirmed) return;
     setStarting(true);
@@ -409,7 +412,20 @@ export default function PartyAdmin({ partyId, partyKey }: Props) {
                       : '–'}{' '}
                     festgelegt.
                   </div>
-                  <ul className="participant-list">
+                  <div className="btn-row">
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() => setRevealAssignments((v) => !v)}
+                      aria-pressed={revealAssignments}
+                    >
+                      {revealAssignments ? '🙈 Zuteilungen ausblenden' : '👁️ Zuteilungen einblenden'}
+                    </button>
+                  </div>
+                  <ul
+                    className={`participant-list${revealAssignments ? '' : ' assignment-blurred'}`}
+                    aria-hidden={!revealAssignments}
+                  >
                     {Object.entries(party.assignment ?? {}).map(([from, to]) => (
                       <li key={from} className="row">
                         <div className="row-main">
@@ -419,6 +435,13 @@ export default function PartyAdmin({ partyId, partyKey }: Props) {
                       </li>
                     ))}
                   </ul>
+                  {!revealAssignments && (
+                    <p className="hint">
+                      Die Tabelle ist geblurred, damit die Zuteilung nicht versehentlich
+                      mitgelesen wird. Mit „Zuteilungen einblenden“ kannst du sie auf deinem
+                      Bildschirm öffnen.
+                    </p>
+                  )}
                 </>
               ) : party.expired ? (
                 <p className="hint">Die Party ist abgelaufen – eine Ziehung kann nicht mehr gestartet werden.</p>

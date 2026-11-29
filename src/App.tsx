@@ -5,6 +5,7 @@ import RevealView from './components/RevealView';
 import Snowfall from './components/Snowfall';
 import PartyHome from './components/PartyHome';
 import PartyAdmin from './components/PartyAdmin';
+import PartyConfirm from './components/PartyConfirm';
 import PartyReset from './components/PartyReset';
 import PartyView from './components/PartyView';
 import type { Assignment } from './lib/draw';
@@ -55,6 +56,8 @@ export default function App() {
         return <PartyAdmin partyId={partyRoute.partyId} partyKey={partyRoute.key} />;
       case 'reset':
         return <PartyReset token={partyRoute.token} />;
+      case 'confirm':
+        return <PartyConfirm token={partyRoute.token} />;
     }
   }
   // #/party (ohne gültige ID) springt direkt auf den Party-Tab.

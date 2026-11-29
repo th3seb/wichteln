@@ -6,6 +6,7 @@
  *  - `user:name:<username>`        → accountId (einfacher String, eindeutiger Index)
  *  - `session:<token>`             → { accountId } (TTL 12 h)
  *  - `reset:<token>`               → accountId (TTL 15 Min)
+ *  - `confirm:<token>`             → accountId (TTL 30 Min, E-Mail-Bestätigung)
  *
  * Der Worker hat keine Transaktionen; Konto-Dokumente nutzen dasselbe
  * optimistic-locking-Muster (Version-Field) wie Parties.
@@ -13,7 +14,15 @@
 
 import { randomToken, uuidV4 } from './crypto.js';
 import type { Account, Env } from './types.js';
-import { KV_RESET_PREFIX, KV_SESSION_PREFIX, KV_USER_PREFIX, RESET_TOKEN_TTL_MS, SESSION_TTL_MS } from './types.js';
+import {
+  CONFIRM_TOKEN_TTL_MS,
+  KV_CONFIRM_PREFIX,
+  KV_RESET_PREFIX,
+  KV_SESSION_PREFIX,
+  KV_USER_PREFIX,
+  RESET_TOKEN_TTL_MS,
+  SESSION_TTL_MS,
+} from './types.js';
 
 function keyFor(id: string): string {
   return KV_USER_PREFIX + id;
@@ -152,4 +161,21 @@ export async function findAccountByResetToken(env: Env, token: string): Promise<
 
 export async function revokeResetToken(env: Env, token: string): Promise<void> {
   await env.PARTY_KV.delete(KV_RESET_PREFIX + token);
+}
+
+/* ------------------------- E-Mail-Bestätigungs-Tokens ---------------------- */
+
+/** Belegt den Bestätigungs-Token im KV (TTL 30 Min, läuft automatisch ab). */
+export async function issueConfirmToken(env: Env, accountId: string, token: string): Promise<void> {
+  await env.PARTY_KV.put(KV_CONFIRM_PREFIX + token, accountId, {
+    expirationTtl: Math.ceil(CONFIRM_TOKEN_TTL_MS / 1000),
+  });
+}
+
+export async function findAccountByConfirmToken(env: Env, token: string): Promise<string | null> {
+  return env.PARTY_KV.get(KV_CONFIRM_PREFIX + token);
+}
+
+export async function revokeConfirmToken(env: Env, token: string): Promise<void> {
+  await env.PARTY_KV.delete(KV_CONFIRM_PREFIX + token);
 }

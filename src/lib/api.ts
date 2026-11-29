@@ -42,9 +42,15 @@ export interface PublicParty {
   participants: PublicParticipant[];
 }
 
-/** GET /api/parties/:id – optional mit `me`, wenn participantToken mitgegeben. */
+/**
+ * GET /api/parties/:id – optional mit `me`, wenn participantToken mitgegeben.
+ * `myRecipientPid` enthält NUR den eigenen Zuteilungs-Eintrag (wem man
+ * schenkt) – die volle `assignment`-Tabelle liefert der Server ausschließlich
+ * an den Party-Besitzer.
+ */
 export interface GetPartyResult extends PublicParty {
   me?: FullParticipant;
+  myRecipientPid?: string | null;
 }
 
 /** Login-Antwort; der Token ist der einzige Nachweis der Sitzung. */
@@ -53,6 +59,11 @@ export interface SessionInfo {
   expiresAt: number;
   username: string;
   accountId: string;
+  /**
+   * `true`, wenn das Konto keine E-Mail hat oder diese bereits über den
+   * Bestätigungslink verifiziert wurde. Fehlend bei älteren Antworten.
+   */
+  emailConfirmed?: boolean;
 }
 
 export interface CreatedParty {
@@ -230,6 +241,11 @@ export function resetPassword(token: string, newPassword: string): Promise<{ ok:
   return request<{ ok: boolean }>('/api/auth/reset', { body: { token, password: newPassword } });
 }
 
+/** Bestätigt die E-Mail-Adresse mit einem gültigen Bestätigungs-Token. */
+export function confirmEmail(token: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/auth/confirm', { body: { token } });
+}
+
 /* --------------------------------- Parties ------------------------------- */
 
 /** Erzeugt eine Party (nur mit Session; `expiresDays` 1–365, Default 30). */
@@ -247,10 +263,17 @@ export function createParty(
 /**
  * Liest eine Party. Mit `participantToken` (64 hex) liefert der Server
  * zusätzlich `me` = den vollständigen Eintrag dieses Teilnehmers.
+ * Mit `sessionToken` offenbart der Server die Zuteilungstabelle, wenn die
+ * Session dem Party-Besitzer gehört (Admin-Ansicht) – ansonsten bleibt
+ * `assignment: null`.
  */
-export function getParty(partyId: string, participantToken?: string): Promise<GetPartyResult> {
+export function getParty(
+  partyId: string,
+  participantToken?: string,
+  sessionToken?: string,
+): Promise<GetPartyResult> {
   const query = participantToken !== undefined ? `?participantToken=${encodeURIComponent(participantToken)}` : '';
-  return request<GetPartyResult>(`/api/parties/${encodeURIComponent(partyId)}${query}`);
+  return request<GetPartyResult>(`/api/parties/${encodeURIComponent(partyId)}${query}`, { sessionToken });
 }
 
 /**

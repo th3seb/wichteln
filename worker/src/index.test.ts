@@ -123,6 +123,20 @@ function tokenFromMail(mail: Mail): string {
   return match[1];
 }
 
+/** Liest den 64-hex-Token aus dem Bestätigungs-E-Mail-Body. */
+function confirmTokenFromMail(mail: Mail): string {
+  const match = mail.html.match(/#\/confirm\/([0-9a-f]{64})/);
+  if (!match) throw new Error('Kein Bestätigungs-Token in E-Mail gefunden.');
+  return match[1];
+}
+
+/** Findet die erste Mail, deren Betreff „Reset" enthält. */
+function resetMail(mails: Mail[]): Mail {
+  const found = mails.find((m) => m.subject.includes('Reset'));
+  if (!found) throw new Error('Keine Reset-Mail gefunden.');
+  return found;
+}
+
 /* ------------------------------- Basis/Routing ------------------------------- */
 
 describe('Routing und Liveness', () => {
@@ -343,10 +357,12 @@ describe('Passwort-Reset (reset-request + reset)', () => {
     const req = await h.call('POST', '/api/auth/reset-request', { username: 'mona' });
     expect(req.status).toBe(200);
     expect(await h.json(req)).toEqual({ sent: true });
-    expect(h.mails).toHaveLength(1);
-    expect(h.mails[0].to).toBe('mona@example.com');
+    // Registrierung mit E-Mail sendet zusätzlich eine Bestätigungs-Mail.
+    expect(h.mails).toHaveLength(2);
+    const mail = resetMail(h.mails);
+    expect(mail.to).toBe('mona@example.com');
 
-    const token = tokenFromMail(h.mails[0]);
+    const token = tokenFromMail(mail);
 
     // Altes Passwort funktioniert noch, Reset mit gültigem Token.
     const reset = await h.call('POST', '/api/auth/reset', {
@@ -373,7 +389,7 @@ describe('Passwort-Reset (reset-request + reset)', () => {
       email: 'nina@example.com',
     });
     await h.call('POST', '/api/auth/reset-request', { username: 'nina' });
-    const token = tokenFromMail(h.mails[0]);
+    const token = tokenFromMail(resetMail(h.mails));
     h.advance(15 * 60_000 + 1000);
     const res = await h.call('POST', '/api/auth/reset', { token, password: 'new-pass-12345' });
     expect(res.status).toBe(400);
@@ -411,6 +427,93 @@ describe('Passwort-Reset (reset-request + reset)', () => {
     expect((await h.call('POST', '/api/auth/reset-request', {})).status).toBe(400);
     expect((await h.call('POST', '/api/auth/reset', { password: 'new-pass-12345' })).status).toBe(400);
     expect((await h.call('POST', '/api/auth/reset', { token: 'x'.repeat(64), password: 'kurz' })).status).toBe(400);
+  });
+});
+
+/* ---------------------------- E-Mail-Bestätigung ---------------------------- */
+
+describe('E-Mail-Bestätigung (confirm)', () => {
+  it('Registrierung mit E-Mail sendet Bestätigungs-Link; Flow bestätigt das Konto', async () => {
+    const h = makeHarness();
+    const res = await h.call('POST', '/api/accounts', {
+      username: 'clara',
+      password: 'secret-pass-123',
+      email: 'clara@example.com',
+    });
+    expect(res.status).toBe(201);
+    expect(h.mails).toHaveLength(1);
+    expect(h.mails[0].to).toBe('clara@example.com');
+    expect(h.mails[0].html).toContain('#/confirm/');
+
+    // Vor der Bestätigung: Login meldet emailConfirmed=false.
+    const loginData = await h.json(
+      await h.call('POST', '/api/auth/login', { username: 'clara', password: 'secret-pass-123' }),
+    );
+    expect(loginData.emailConfirmed).toBe(false);
+
+    // Bestätigung mit gültigem Token.
+    const token = confirmTokenFromMail(h.mails[0]);
+    const confirm = await h.call('POST', '/api/auth/confirm', { token });
+    expect(confirm.status).toBe(200);
+    expect(await h.json(confirm)).toEqual({ ok: true });
+
+    // Nach der Bestätigung: Login meldet emailConfirmed=true.
+    const loginData2 = await h.json(
+      await h.call('POST', '/api/auth/login', { username: 'clara', password: 'secret-pass-123' }),
+    );
+    expect(loginData2.emailConfirmed).toBe(true);
+    expect(loginData2.token).toMatch(TOKEN_RE);
+  });
+
+  it('Token ist einweg: zweite Nutzung → 400', async () => {
+    const h = makeHarness();
+    await h.call('POST', '/api/accounts', {
+      username: 'david',
+      password: 'secret-pass-123',
+      email: 'david@example.com',
+    });
+    const token = confirmTokenFromMail(h.mails[0]);
+    expect((await h.call('POST', '/api/auth/confirm', { token })).status).toBe(200);
+    expect((await h.call('POST', '/api/auth/confirm', { token })).status).toBe(400);
+  });
+
+  it('ungültiger Token → 400', async () => {
+    const h = makeHarness();
+    expect((await h.call('POST', '/api/auth/confirm', { token: 'c'.repeat(64) })).status).toBe(400);
+    expect((await h.call('POST', '/api/auth/confirm', {})).status).toBe(400);
+  });
+
+  it('Bestätigungs-Token verliert nach 30 Min seine Gültigkeit', async () => {
+    const h = makeHarness();
+    await h.call('POST', '/api/accounts', {
+      username: 'emil',
+      password: 'secret-pass-123',
+      email: 'emil@example.com',
+    });
+    const token = confirmTokenFromMail(h.mails[0]);
+    h.advance(30 * 60_000 + 1000);
+    expect((await h.call('POST', '/api/auth/confirm', { token })).status).toBe(400);
+  });
+
+  it('ohne E-Mail: keine Mail, Login meldet emailConfirmed=true', async () => {
+    const h = makeHarness();
+    expect((await h.call('POST', '/api/accounts', { username: 'fred', password: 'secret-pass-123' })).status).toBe(201);
+    expect(h.mails).toHaveLength(0);
+    const data = await h.json(
+      await h.call('POST', '/api/auth/login', { username: 'fred', password: 'secret-pass-123' }),
+    );
+    expect(data.emailConfirmed).toBe(true);
+  });
+
+  it('ohne Mailer (kein API-Key): Registrierung bleibt 201, keine Mail', async () => {
+    const h = makeHarness({ withMailer: false });
+    const res = await h.call('POST', '/api/accounts', {
+      username: 'greta',
+      password: 'secret-pass-123',
+      email: 'greta@example.com',
+    });
+    expect(res.status).toBe(201);
+    expect(h.mails).toHaveLength(0);
   });
 });
 
@@ -470,11 +573,57 @@ describe('Party-Verwaltung (Owner-Endpunkte)', () => {
     expect(data.ownerId).toBeTypeOf('string');
     expect(data.expired).toBe(false);
     expect(data.started).toBe(false);
+    expect(data.assignment).toBeNull();
     const blob = JSON.stringify(data);
     expect(blob).not.toContain(participantToken);
     expect(blob).not.toContain('passwordHash');
     expect((data.participants as Array<Record<string, unknown>>)[0].token).toBeUndefined();
     expect((data.participants as Array<Record<string, unknown>>)[0].noteToken).toBe('iv.ct');
+  });
+
+  it('assignment: anonym und für fremde Sessions versteckt, nur für den Owner sichtbar', async () => {
+    const h = makeHarness();
+    const owner = await h.login('tilda');
+    const intruder = await h.login('viktor');
+    const { id } = await h.createParty(owner);
+
+    const joinA = await h.json(await h.call('POST', `/api/parties/${id}/join`, { name: 'Alva' }));
+    const joinB = await h.json(await h.call('POST', `/api/parties/${id}/join`, { name: 'Benno' }));
+    const a = (joinA.participant as { pid: string }).pid;
+    const b = (joinB.participant as { pid: string }).pid;
+    const aliceToken = (joinA.participant as { token: string }).token;
+
+    const start = await h.call('POST', `/api/parties/${id}/admin/start`, {
+      assignment: { [a]: b, [b]: a },
+    }, { Authorization: `Bearer ${owner}` });
+    expect(start.status).toBe(200);
+    // Der Start-Aufruf an den Owner liefert weiterhin die volle Tabelle.
+    expect((await h.json(start)).assignment).toEqual({ [a]: b, [b]: a });
+
+    // Anonym: keine Tabelle.
+    const anon = await h.json(await h.call('GET', `/api/parties/${id}`));
+    expect(anon.started).toBe(true);
+    expect(anon.assignment).toBeNull();
+
+    // Fremde (gültige) Session: ebenfalls keine Tabelle.
+    const intruderData = await h.json(
+      await h.call('GET', `/api/parties/${id}`, undefined, { Authorization: `Bearer ${intruder}` }),
+    );
+    expect(intruderData.assignment).toBeNull();
+
+    // Teilnehmer mit eigenem Token: nur der eigene Eintrag, nie die Tabelle.
+    const aliceData = await h.json(
+      await h.call('GET', `/api/parties/${id}?participantToken=${aliceToken}`),
+    );
+    expect(aliceData.me).toBeDefined();
+    expect(aliceData.assignment).toBeNull();
+    expect(aliceData.myRecipientPid).toBe(b);
+
+    // Owner mit gültiger Session: volle Tabelle.
+    const ownerData = await h.json(
+      await h.call('GET', `/api/parties/${id}`, undefined, { Authorization: `Bearer ${owner}` }),
+    );
+    expect(ownerData.assignment).toEqual({ [a]: b, [b]: a });
   });
 
   it('GET mit ?participantToken → eigener Eintrag vollständig, andere bleiben gestrippt', async () => {

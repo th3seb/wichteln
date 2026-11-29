@@ -383,6 +383,14 @@ describe('Party-Endpunkte', () => {
     );
   });
 
+  it('getParty übergibt das Session-Token als Bearer-Header (Admin-Ansicht)', async () => {
+    installFetch(() => jsonResponse({ id: partyId, participants: [] }));
+    await getParty(partyId, undefined, 'session-tok-123');
+    const call = recorded[0];
+    expect(call.url.endsWith(`/api/parties/${partyId}`)).toBe(true);
+    expect(call.headers.Authorization).toBe('Bearer session-tok-123');
+  });
+
   it('joinParty sendet Name, Notiz und ID (ohne Login)', async () => {
     installFetch(() =>
       jsonResponse({ participant: { pid: 'p1', token: participantToken, name: 'Anna' } }),

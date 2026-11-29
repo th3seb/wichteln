@@ -169,8 +169,9 @@ export default function PartyView({ partyId, partyKey, pid, token }: Props) {
 
   /* ------------------------- Wichtel-Notiz lesen -------------------------- */
 
-  const assignment = party?.assignment;
-  const recipientPid = party?.started && me && assignment ? assignment[me.pid] : undefined;
+  // Der Server liefert dem Teilnehmer nur seinen eigenen Eintrag
+  // (`myRecipientPid`) – die volle Tabelle sieht nur der Party-Besitzer.
+  const recipientPid = party?.started && me ? (party.myRecipientPid ?? undefined) : undefined;
   const recipient: PublicParticipant | undefined =
     recipientPid !== undefined && party
       ? party.participants.find((p) => p.pid === recipientPid)
